@@ -1,13 +1,9 @@
 import os
 import streamlit as st
-from crewai import Agent, Crew, Task, LLM, Process
+from crewai import Agent, Crew, Task, Process, LLM
 
-
-
-OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1'
-DEFAULT_MODEL = 'openai/gpt-oss-120b:free'
-
-
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_MODEL = "openai/gpt-oss-20b:free"
 
 def get_api_key():
     try:
@@ -18,12 +14,11 @@ def get_api_key():
 
 def create_llm(api_key, model, temperature):
     return LLM(
-        model=model,
-        base_url=OPENROUTER_BASE_URL,
+        model=f"openrouter/{model}",
         api_key=api_key,
         temperature=temperature,
-        timeout=120
     )
+
 
 def create_agent(role, goal, backstory, llm):
     return Agent(
@@ -32,148 +27,223 @@ def create_agent(role, goal, backstory, llm):
         backstory=backstory,
         llm=llm,
         verbose=True,
-        allow_delegation=False
+        allow_delegation=False,
     )
 
-def build_crew(topic, llm):
-    strategist = create_agent(
-        role='Marketing Strategist',
-        goal='Сформувати чітку концепцію маркетингової кампанії для бізнес-задачі.',
+
+def build_crew(company, llm):
+
+    analyst = create_agent(
+        role="B2B Sales Analyst",
+        goal="Проаналізувати компанію та визначити потенційні можливості продажів.",
         backstory=(
-            'Ви стратег з маркетингу, який швидко перетворює опис продукту або '
-            'бізнес-цілі на зрозуміле позиціонування, аудиторії та ключові повідомлення.'
-        )
+            "Ти B2B-аналітик. Аналізуєш інформацію про компанію, "
+            "визначаєш її потреби та можливі напрямки співпраці."
+        ),
+        llm=llm,
     )
 
-    channel_planner = create_agent(
-        role='Channel Planner',
-        goal='Підібрати ефективні канали кампанії і пояснити роль кожного з них.',
+    lead_manager = create_agent(
+        role="Lead Qualification Specialist",
+        goal="Оцінити потенційного клієнта та визначити його перспективність.",
         backstory=(
-            'Ви performance-маркетолог. Ви думаєте про шлях клієнта, бюджет, канали комунікації, формат контенту і прості метрики успіху.'
-        )
+            "Ти спеціаліст із кваліфікації лідів. "
+            "Оцінюєш наскільки компанія є перспективним клієнтом."
+        ),
+        llm=llm,
     )
 
-    copywriter = create_agent(
-        role='Campaign Copywriter',
-        goal='Створити тексти кампанії для різних каналів у єдиному тоні.',
+    sales_writer = create_agent(
+        role="Sales Proposal Writer",
+        goal="Створити персоналізовану комерційну пропозицію.",
         backstory=(
-            'Ви копірайтер, який пише коротко, конкретно і під бізнес-результат. Ви адаптуєте одне повідомлення для email, соцмереж, реклами і сайту.'
-        )
+            "Ти менеджер із продажів. "
+            "Пишеш короткі та переконливі комерційні пропозиції."
+        ),
+        llm=llm,
     )
 
     reviewer = create_agent(
-        role='Brand and Risk Reviewer',
-        goal='Перевірити кампанію на узгодженість, ризики і практичність запуску.',
+        role="Sales Reviewer",
+        goal="Перевірити фінальний результат та запропонувати покращення.",
         backstory=(
-            'Ви маркетинговий reviewer. Ви помічаєте нечіткі обіцянки, слабкі CTA, ризики для бренду, '
-            'юридичні нюанси і місця, де буде складно виміряти ефективність кампанії.'
-        )
+            "Ти досвідчений керівник відділу продажів. "
+            "Перевіряєш якість пропозиції та знаходиш слабкі місця."
+        ),
+        llm=llm,
     )
 
-
-
-
-    strategy_task = Task(
+    analysis_task = Task(
         description=(
-            f'Тема: {topic} + Підготуйте основу маркетингової кампанії: '
-            f'бізнес-мету, цільову аудиторію, головний інсайт, позиціонування і ключову пропозицію.'
+            f"Компанія: {company}\n\n"
+            "Проаналізуй компанію та підготуй короткий опис:\n"
+            "- чим займається компанія;\n"
+            "- які можуть бути її потреби;\n"
+            "- які продукти або послуги їй можуть бути цікаві."
         ),
         expected_output=(
-            'Markdown-секція українською з пунктами: Мета, Аудиторія, Інсайт, Позиціонування, '
-            'Ключова пропозиція.'
+            "Markdown з розділами:\n"
+            "- Опис компанії\n"
+            "- Можливі потреби\n"
+            "- Потенційні можливості співпраці"
         ),
-        agent=strategist
+        agent=analyst,
     )
 
-    channels_task = Task(
+    qualification_task = Task(
         description=(
-            f'	Тема: {topic} + На основі стратегії запропонуйте план каналів кампанії: які канали використати, '
-            f'яку роль має кожен канал, які формати контенту потрібні і які метрики варто відстежувати.'
+            "На основі аналізу визнач перспективність компанії як потенційного клієнта.\n"
+            "Вкажи:\n"
+            "- рівень зацікавленості;\n"
+            "- потенціал співпраці;\n"
+            "- пріоритет роботи."
         ),
         expected_output=(
-            '	Markdown-таблиця: Канал | Роль у кампанії | Формат | Метрика успіху.'
+            "Markdown таблиця:\n"
+            "Критерій | Оцінка | Коментар"
         ),
-        agent=channel_planner,
-        context=[strategy_task]
+        agent=lead_manager,
+        context=[analysis_task],
     )
 
-    copy_task = Task(
+    proposal_task = Task(
         description=(
-            f'	Створіть набір коротких текстів для кампанії на основі стратегії і плану каналів: headline, '
-            f'рекламний текст, пост для соцмереж, email subject, короткий CTA.'
+            "Створи коротку персоналізовану B2B-комерційну пропозицію.\n"
+            "Додай:\n"
+            "- привітання;\n"
+            "- короткий опис пропозиції;\n"
+            "- переваги;\n"
+            "- заклик до співпраці."
         ),
         expected_output=(
-            'Markdown-секція з готовими текстами: Headline, Ad copy, Social post, Email subject, CTA.'
+            "Markdown:\n"
+            "Привітання\n"
+            "Комерційна пропозиція\n"
+            "Переваги\n"
+            "CTA"
         ),
-        agent=channels_task,
-        context=[strategy_task, channels_task]
+        agent=sales_writer,
+        context=[analysis_task, qualification_task],
     )
 
     review_task = Task(
         description=(
-            f'Перевірте кампанію перед запуском. Назвіть слабкі місця, ризики для бренду або довіри, нечіткі обіцянки, '
-            f'проблеми з вимірюванням і запропонуйте конкретні покращення.'
+            "Перевір фінальний документ.\n"
+            "Знайди слабкі місця та запропонуй покращення."
         ),
         expected_output=(
-            'Markdown-таблиця: Ризик або слабке місце | Як покращити.'
+            "Markdown таблиця:\n"
+            "Проблема | Як покращити"
         ),
-        agent=channels_task,
-        context=[strategy_task, channels_task, copy_task]
+        agent=reviewer,
+        context=[analysis_task, qualification_task, proposal_task],
     )
 
     final_task = Task(
         description=(
-            f'Зберіть фінальний план маркетингової кампанії на основі попередніх результатів. '
-            f'Пишіть коротко, структуровано і практично, щоб це можна було використати як основу для реального запуску.'
+            "Об'єднай усі результати в один фінальний B2B Sales Leads Report."
         ),
         expected_output=(
-            'Markdown з секціями: Назва кампанії, Бізнес-мета, Цільова аудиторія, Ключове повідомлення, '
-            'Канали, Готові тексти, Метрики, Ризики.'
+            "Markdown документ з розділами:\n"
+            "# Компанія\n"
+            "# Аналіз\n"
+            "# Кваліфікація ліда\n"
+            "# Комерційна пропозиція\n"
+            "# Рекомендації"
         ),
-        agent=channels_task,
-        context=[strategy_task, channels_task, copy_task, review_task]
+        agent=reviewer,
+        context=[
+            analysis_task,
+            qualification_task,
+            proposal_task,
+            review_task,
+        ],
     )
 
     return Crew(
-        agents=[strategist, channel_planner, copywriter, reviewer],
-        tasks=[strategy_task, channels_task, copy_task, review_task, final_task],
+        agents=[
+            analyst,
+            lead_manager,
+            sales_writer,
+            reviewer,
+        ],
+        tasks=[
+            analysis_task,
+            qualification_task,
+            proposal_task,
+            review_task,
+            final_task,
+        ],
         process=Process.sequential,
-        verbose=True
+        verbose=True,
     )
 
-st.title('CrewAI Marc=keting Campaign Demo')
-st.caption('Multi-agent workflow: Strategy -> Channels -> Copy -> Review -> Campaign Brief.')
+st.title("CrewAI B2B Sales Leads")
+st.caption("Multi-agent workflow: Analysis → Qualification → Proposal → Review")
 
 with st.sidebar:
-    model = st.selectbox('Model', [DEFAULT_MODEL])
-    temperature = st.slider('Температура: ', 0.0, 1.2, 0.7, 0.1)
+    model = st.selectbox(
+        "OpenRouter model",
+        [
+            "openai/gpt-oss-20b:free",
+            "google/gemma-4-31b:free",
+            "tencent/hunyuan-hy3:free",
+        ]
+    )
+
+    temperature = st.slider(
+        "Temperature",
+        0.0,
+        1.2,
+        0.7,
+        0.1
+    )
 
 api_key = get_api_key()
+
 if not api_key:
-    st.warning('Додайте OPENROUTER_API_KEY ключ у Streamlit secrets')
+    st.warning(
+        "Додайте OPENROUTER_API_KEY у Streamlit secrets або змінні середовища."
+    )
 
-topic = st.text_area('Продукт, послуга або бізнес-задача для компанії.',
-                     value='Підготовка маркетингової компанії нового Python курсу',
-                     height=90)
+company = st.text_area(
+    "Назва компанії або короткий опис потенційного клієнта",
+    value="Компанія з розробки програмного забезпечення для малого бізнесу",
+    height=120
+)
 
-if st.button('Запусти CrewAI-команду', type="primarty"):
+if st.button("Запустити CrewAI workflow"):
+
     if not api_key:
+        st.error("Не знайдено OPENROUTER_API_KEY.")
         st.stop()
 
-    with st.spinner('CrewAI запускає агентів...'):
-        llm = create_llm(api_key, model, temperature)
-        crew = build_crew(ggn )
-        result = ''
-        pass
+    with st.spinner("CrewAI аналізує потенційного клієнта..."):
 
-    st.session_state.crewai_result = str(result)
+        llm = create_llm(
+            api_key,
+            model,
+            temperature
+        )
 
-if 'crewai_result' in st.session_state:
-    st.header('Фінальний результат CrewAI')
-    st.markdown(st.session_state.crewai_result)
+        crew = build_crew(
+            company,
+            llm
+        )
+
+        result = crew.kickoff()
+
+    st.session_state.result = str(result)
+
+if "result" in st.session_state:
+
+    st.header("Фінальний звіт")
+
+    st.markdown(st.session_state.result)
+
     st.download_button(
-        'Завантажити результат CrewAI',
-        st.session_state.crewai_result,
-        file_name='marketing_campaing.md',
-        mone='text/markdown'
+        label="Завантажити Markdown",
+        data=st.session_state.result,
+        file_name="b2b_sales_leads.md",
+        mime="text/markdown"
     )
